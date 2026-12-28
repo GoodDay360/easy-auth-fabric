@@ -6,9 +6,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 import com.mojang.authlib.GameProfile;
 
@@ -45,7 +43,6 @@ public final class AuthManager {
 
     private static final Object LOCK = new Object();
     private static final State STATE = new State();
-    private static final Set<UUID> PREMIUM_PROFILES = ConcurrentHashMap.newKeySet();
 
     private AuthManager() {}
 
@@ -144,19 +141,6 @@ public final class AuthManager {
                             boolean disconnecting) {}
 
     // -----------------------------------------------------------------------------------------
-    // Login integration
-    // -----------------------------------------------------------------------------------------
-
-    public static void markPremium(UUID offlineUuid) {
-        PREMIUM_PROFILES.add(offlineUuid);
-    }
-
-    public static boolean isPremiumProfile(GameProfile profile) {
-        return profile != null && profile.properties() != null
-                && (profile.properties().containsKey("textures") || PREMIUM_PROFILES.contains(profile.id()));
-    }
-
-    // -----------------------------------------------------------------------------------------
     // Lifecycle and ticks
     // -----------------------------------------------------------------------------------------
 
@@ -230,7 +214,6 @@ public final class AuthManager {
             }
         }
         flush(server);
-        PREMIUM_PROFILES.clear();
     }
 
     public static void tick(MinecraftServer server) {
@@ -346,7 +329,6 @@ public final class AuthManager {
         if (profile == null || profile.name() == null) {
             return;
         }
-        boolean premium = isPremiumProfile(profile);
         String ip = player.getIpAddress();
         if (ip == null || ip.isEmpty()) {
             ip = "local";
@@ -360,10 +342,7 @@ public final class AuthManager {
         Decision decision;
         synchronized (LOCK) {
             long deadline = STATE.clock + AUTH_TIMEOUT_TICKS;
-            if (premium) {
-                STATE.online.put(uuid, Online.authenticated(ip, mode));
-                decision = Decision.none();
-            } else if (!STATE.loaded) {
+            if (!STATE.loaded) {
                 STATE.online.put(uuid, Online.locked(ip, originalMode(mode, previous), anchor, null, deadline));
                 decision = Decision.storage();
             } else {
@@ -430,14 +409,12 @@ public final class AuthManager {
             }
         }
         if (online == null) {
-            PREMIUM_PROFILES.remove(uuid);
             return;
         }
         if (online.locked || online.restorePending) {
             restoreMode(player, online.originalMode);
         }
         flush(server);
-        PREMIUM_PROFILES.remove(uuid);
     }
 
     public static boolean isLocked(UUID uuid) {
@@ -956,7 +933,6 @@ public final class AuthManager {
         MinecraftServer server = player.level().getServer();
         ensureLoaded(server);
         UUID uuid = player.getUUID();
-        boolean premium = isPremiumProfile(player.getGameProfile());
         boolean locked;
         boolean hasAccount;
         boolean writable;
@@ -986,10 +962,6 @@ public final class AuthManager {
             return;
         }
         if (!hasAccount) {
-            if (premium) {
-                player.sendSystemMessage(Component.literal("Your account is secured by Microsoft; no PIN is needed."));
-                return;
-            }
             if (!writable) {
                 player.sendSystemMessage(Component.literal(UNAVAILABLE));
                 return;
@@ -1015,12 +987,6 @@ public final class AuthManager {
         MinecraftServer server = player.level().getServer();
         ensureLoaded(server);
         UUID uuid = player.getUUID();
-        boolean premium = isPremiumProfile(player.getGameProfile());
-        if (premium) {
-            player.sendSystemMessage(Component.literal(
-                    "Your account is secured by Microsoft; there is no PIN session to end."));
-            return;
-        }
 
         boolean locked;
         boolean hasAccount;
