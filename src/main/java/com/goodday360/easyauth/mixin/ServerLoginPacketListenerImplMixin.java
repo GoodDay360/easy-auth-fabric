@@ -1,18 +1,22 @@
 package com.goodday360.easyauth.mixin;
 
+import java.lang.reflect.Method;
 import java.util.UUID;
 
 import com.goodday360.easyauth.AuthManager;
 import com.goodday360.easyauth.LoginStateBridge;
 import com.goodday360.easyauth.PremiumLookup;
 import com.mojang.authlib.GameProfile;
+import net.minecraft.SharedConstants;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.Connection;
-import net.minecraft.network.protocol.login.ClientboundHelloPacket;
+import net.minecraft.network.protocol.login.ClientboundKeyPacket;
 import net.minecraft.network.protocol.login.ServerboundHelloPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerLoginPacketListenerImpl;
 import net.minecraft.util.StringUtil;
+import net.minecraft.util.crypto.SessionCommonInfo;
+import net.minecraft.util.crypto.SessionKeyExchange;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -26,11 +30,21 @@ public abstract class ServerLoginPacketListenerImplMixin {
     @Shadow private String requestedUsername;
     @Shadow private MinecraftServer server;
     @Shadow private Connection connection;
-    @Shadow private byte[] challenge;
+    @Shadow private SessionKeyExchange sessionKeyExchange;
     @Unique private boolean easyauth$premiumAuth;
     @Unique private boolean easyauth$lookupPending;
 
-    @ModifyVariable(method = "startClientVerification", at = @At("HEAD"), argsOnly = true)
+    @ModifyVariable(method = "startOfflineClientVerification", at = @At("HEAD"), argsOnly = true)
+    private GameProfile easyauth$forceOfflineUuidOffline(GameProfile profile) {
+        return easyauth$forceOfflineUuid(profile);
+    }
+
+    @ModifyVariable(method = "applyConnectionEncryption", at = @At("HEAD"), argsOnly = true)
+    private GameProfile easyauth$forceOfflineUuidOnline(GameProfile profile) {
+        return easyauth$forceOfflineUuid(profile);
+    }
+
+    @Unique
     private GameProfile easyauth$forceOfflineUuid(GameProfile profile) {
         if (profile == null || profile.name() == null) {
             return profile;
@@ -52,9 +66,13 @@ public abstract class ServerLoginPacketListenerImplMixin {
         if (server == null || connection == null) {
             return;
         }
+        if (server.isSingleplayer() || connection.isMemoryConnection()) {
+            return;
+        }
         // Online-mode servers already authenticate every player through vanilla; the UUID rewrite
         // above still makes their identity match an offline-mode world.
-        if (server.usesAuthentication() || server.isSingleplayer() || connection.isMemoryConnection()) {
+        if (server.usesAuthentication()) {
+            easyauth$premiumAuth = true;
             return;
         }
         if (!LoginStateBridge.isHello(this)) {
@@ -79,15 +97,20 @@ public abstract class ServerLoginPacketListenerImplMixin {
                 }
                 if (premium) {
                     easyauth$premiumAuth = true;
+                    int protocolVersion = SharedConstants.getCurrentVersion().protocolVersion();
+                    SessionKeyExchange exchange = server.connectionPeerFactory().createServerSide(
+                            connection.channelId(), "server", protocolVersion, true);
+                    sessionKeyExchange = exchange;
                     LoginStateBridge.setState(this, "KEY");
-                    connection.send(new ClientboundHelloPacket(
-                            "",
-                            server.getKeyPair().getPublic().getEncoded(),
-                            challenge,
-                            true));
+                    SessionCommonInfo common = exchange.commonInfo();
+                    connection.send(new ClientboundKeyPacket(
+                            common.salt(),
+                            "server",
+                            exchange.publicKey(),
+                            common.authenticationRequested()));
                 } else {
                     easyauth$premiumAuth = false;
-                    easyauth$startClientVerification(UUIDUtil.createOfflineProfile(name));
+                    easyauth$startOfflineClientVerification(UUIDUtil.createOfflineProfile(name));
                 }
             });
         });
@@ -95,14 +118,14 @@ public abstract class ServerLoginPacketListenerImplMixin {
     }
 
     @Unique
-    private void easyauth$startClientVerification(GameProfile profile) {
+    private void easyauth$startOfflineClientVerification(GameProfile profile) {
         try {
-            java.lang.reflect.Method method = ServerLoginPacketListenerImpl.class
-                    .getDeclaredMethod("startClientVerification", GameProfile.class);
+            Method method = ServerLoginPacketListenerImpl.class
+                    .getDeclaredMethod("startOfflineClientVerification", GameProfile.class);
             method.setAccessible(true);
             method.invoke(this, profile);
         } catch (Exception e) {
-            throw new IllegalStateException("Could not start login verification", e);
+            throw new IllegalStateException("Could not start offline login verification", e);
         }
     }
 }

@@ -1,6 +1,6 @@
 # Easy Auth (Fabric)
 
-A server-side Fabric port of [Easy Auth](../easy-auth) for **Minecraft 26.1** (Java 25), with no Fabric API dependency.
+A server-side Fabric port of [Easy Auth](../easy-auth) for **Minecraft 26.4.1** (Java 25), with no Fabric API dependency.
 
 Offline-mode players are held as spectators at their join spot and answer a vanilla **Secure Account Connection** dialog: new players create a PIN (6–16 printable ASCII characters), returning players enter it. A successful login is remembered for their IP for 30 minutes. `/reset_pin` changes a PIN after checking the current one; `/logout` revokes the IP session and returns the player to the login form.
 
@@ -25,7 +25,7 @@ Players who join with a verified Microsoft/Mojang account are logged in automati
 ./gradlew runServer    # dev server on run/
 ```
 
-Requires Java 25. The build targets Minecraft `26.1` via Fabric Loom `1.20-SNAPSHOT` and Fabric Loader `0.20.1`.
+Requires Java 25. The build targets Minecraft `26.4.1` via Fabric Loom `1.20-SNAPSHOT` and Fabric Loader `0.20.1`.
 
 Pushing to the `build` branch (or running **Build mod** manually on `build`) runs `.github/workflows/build.yml`: tests, builds the jar, and uploads the jar and its SHA-256 to the draft release `v<version>`.
 

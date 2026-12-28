@@ -62,7 +62,7 @@ jobs:
           fi
           [ -n "$version" ] || { echo "::error::mod_version missing from gradle.properties"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Mod easy_auth $version for Minecraft 26.1"
+          echo "Mod easy_auth $version for Minecraft 26.4.1"
 
       - name: Set up Java 25
         uses: actions/setup-java@v4
@@ -153,7 +153,7 @@ jobs:
           VERSION: ${{ steps.mod.outputs.version }}
         run: |
           cat > notes.md <<EOF2
-          Easy Auth $VERSION for Fabric (Minecraft 26.1).
+          Easy Auth $VERSION for Fabric (Minecraft 26.4.1).
 
           Server-side only: install the jar in the server's \`mods\` folder. No Fabric API is required and vanilla clients need nothing.
 
