@@ -9,7 +9,7 @@ Offline-mode players are held as spectators at their join spot and answer a vani
 Players who join with a verified Microsoft/Mojang account are logged in automatically and never see a PIN form.
 
 - On an **online-mode** server (`online-mode=true`), vanilla authenticates everyone; the mod detects the authenticated profile and lets them straight in.
-- On an **offline-mode** server (`online-mode=false`), the mod performs the normal Mojang encryption/session check per connection when the requested username belongs to a purchased Minecraft account. A genuine purchased client passes the check and is auto-logged in; a cracked client cannot join under a purchased account's name and must use a non-purchased name. Non-purchased names continue through the PIN flow.
+- On an **offline-mode** server (`online-mode=false`), the mod compares the profile UUID the client sends with the Mojang profile UUID for that username. A client signed into a purchased Minecraft account is auto-logged in; a not-signed-in or offline client — even with the same purchased username — is still allowed in through the normal PIN flow. The server never forces an online-mode encryption challenge in offline mode.
 - Every player is given the **offline UUID** derived from their username, in both offline and online mode. Their world data, inventory, stats and Easy Auth PIN account therefore stay on the same UUID when an offline player later switches to a purchased Minecraft account. Once authenticated by Microsoft/Mojang, they skip the PIN and keep the same account.
 - A player who is already verified premium can still use `/reset_pin` if they have an old PIN account, and `/logout` tells them there is no PIN session to end.
 

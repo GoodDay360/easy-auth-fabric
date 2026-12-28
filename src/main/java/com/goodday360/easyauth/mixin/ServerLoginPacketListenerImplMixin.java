@@ -7,16 +7,12 @@ import com.goodday360.easyauth.AuthManager;
 import com.goodday360.easyauth.LoginStateBridge;
 import com.goodday360.easyauth.PremiumLookup;
 import com.mojang.authlib.GameProfile;
-import net.minecraft.SharedConstants;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.network.Connection;
-import net.minecraft.network.protocol.login.ClientboundKeyPacket;
 import net.minecraft.network.protocol.login.ServerboundHelloPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerLoginPacketListenerImpl;
 import net.minecraft.util.StringUtil;
-import net.minecraft.util.crypto.SessionCommonInfo;
-import net.minecraft.util.crypto.SessionKeyExchange;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -30,7 +26,6 @@ public abstract class ServerLoginPacketListenerImplMixin {
     @Shadow private String requestedUsername;
     @Shadow private MinecraftServer server;
     @Shadow private Connection connection;
-    @Shadow private SessionKeyExchange sessionKeyExchange;
     @Unique private boolean easyauth$premiumAuth;
     @Unique private boolean easyauth$lookupPending;
 
@@ -95,23 +90,10 @@ public abstract class ServerLoginPacketListenerImplMixin {
                 if (!connection.isConnected() || !LoginStateBridge.isHello(this)) {
                     return;
                 }
-                if (premium) {
-                    easyauth$premiumAuth = true;
-                    int protocolVersion = SharedConstants.getCurrentVersion().protocolVersion();
-                    SessionKeyExchange exchange = server.connectionPeerFactory().createServerSide(
-                            connection.channelId(), "server", protocolVersion, true);
-                    sessionKeyExchange = exchange;
-                    LoginStateBridge.setState(this, "KEY");
-                    SessionCommonInfo common = exchange.commonInfo();
-                    connection.send(new ClientboundKeyPacket(
-                            common.salt(),
-                            "server",
-                            exchange.publicKey(),
-                            common.authenticationRequested()));
-                } else {
-                    easyauth$premiumAuth = false;
-                    easyauth$startOfflineClientVerification(UUIDUtil.createOfflineProfile(name));
-                }
+                // Never force an online-mode encryption challenge on an offline server: a
+                // not-signed-in client with a purchased name still joins through the PIN flow.
+                easyauth$premiumAuth = premium;
+                easyauth$startOfflineClientVerification(UUIDUtil.createOfflineProfile(name));
             });
         });
         ci.cancel();
